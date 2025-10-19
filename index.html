@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+</html>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Peta Web Acara 6</title>
+
+    <!-- 1. Memuat CSS Leaflet dari CDN -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+     crossorigin=""/>
+
+    <!-- 2. Memuat JavaScript Leaflet dari CDN -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+     crossorigin=""></script>
+
+    <style>
+        /* 3. Memberi ukuran pada div peta */
+        #map { 
+            height: 100vh; /* Tinggi peta akan 100% dari tinggi layar */
+            width: 100%;
+        }
+        body {
+            padding: 0;
+            margin: 0;
+        }
+        /* Style untuk info legenda */
+        .info {
+            padding: 6px 8px;
+            font: 14px/16px Arial, Helvetica, sans-serif;
+            background: white;
+            background: rgba(255,255,255,0.8);
+            box-shadow: 0 0 15px rgba(0,0,0,0.2);
+            border-radius: 5px;
+        }
+        .info h4 {
+            margin: 0 0 5px;
+            color: #777;
+        }
+        .legend {
+            line-height: 18px;
+            color: #555;
+        }
+        .legend i {
+            width: 18px;
+            height: 18px;
+            float: left;
+            margin-right: 8px;
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 4. Div yang akan menjadi container peta -->
+    <div id="map"></div>
+
+    <script>
+        // 5. Inisialisasi Peta
+         // Mengatur pusat peta di Flores Timur dengan tingkat zoom yang sesuai
+        var map = L.map('map').setView([-8.394471, 123.040499], 10);
+
+        // 6. Menambahkan Basemap (Peta Dasar)
+        // Menggunakan OpenStreetMap sebagai peta dasar
+         // 6. Menambahkan Basemaps (Peta Dasar)
+        var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        });
+        var esriWorldImagery = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 19,
+            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+        });
+
+        // Menambahkan basemap default ke peta
+        osm.addTo(map);
+
+        // 7. Memuat dan Menampilkan Data GeoJSON
+        // Pastikan path 'data/data.geojson' sesuai dengan lokasi file Anda
+// --- MODIFIKASI DIMULAI DI SINI ---
+// Fungsi untuk mendapatkan warna jalan berdasarkan NAMA_UNSUR
+        function getWarnaJalan(namaUnsur) {
+            if (namaUnsur == 'Jalan Kabupaten') return '#ff7800';
+            if (namaUnsur == 'Jalan Propinsi') return '#e69138';
+            if (namaUnsur == 'Jalan Lain') return '#cccccc';
+            return '#808080'; // Warna default
+        }
+
+        // Fungsi untuk men-style layer jalan
+        function styleJalan(feature) {
+            return {
+                color: getWarnaJalan(feature.properties.NAMA_UNSUR),
+                weight: 2
+            };
+        }
+        // Fungsi untuk menentukan warna berdasarkan jumlah penduduk
+        function getColor(d) {
+            return d > 18000 ? '#a50f15' :
+                   d > 15000 ? '#de2d26' :
+                   d > 12000 ? '#fb6a4a' :
+                   d > 10000 ? '#fcae91' :
+                   d > 8000  ? '#fee5d9' :
+                               '#FFEDA0'; // Warna default jika tidak ada data
+        }
+
+        // Fungsi untuk men-style setiap fitur (kecamatan)
+        function style(feature) {
+            return {
+                fillColor: getColor(feature.properties.Penduduk),
+                weight: 2,
+                opacity: 1,
+                color: 'white',
+                dashArray: '3',
+                fillOpacity: 0.7
+            };
+        }
+// 7. Memuat semua data GeoJSON secara bersamaan
+        Promise.all([
+            fetch('data/batas_kecamatan_GJSON.geojson'),
+            fetch('data/jalan_GJSON.geojson'),
+            fetch('data/Toponimi_GJSON.geojson'),
+            fetch('data/Sungai_GJSON.geojson')
+        ]).then(function (responses) {
+            // Mengubah semua response menjadi JSON
+            return Promise.all(responses.map(function (response) {
+                return response.json();
+            }));
+        }).then(function (data) {
+            // data[0] = batas_kecamatan, data[1] = jalan, dst.
+
+            // Membuat layer untuk setiap GeoJSON
+            var batasKecamatan = L.geoJSON(data[0], {
+                style: style,
+                onEachFeature: function (feature, layer) {
+                    // Menambahkan popup
+                    var props = feature.properties;
+                    layer.bindPopup("<h4>" + props.WADMKC + "</h4>" +
+                                    "Jumlah Penduduk: " + props.Penduduk.toLocaleString('id-ID'));
+                }
+            });
+            var jalan = L.geoJSON(data[1], { style: { color: '#a3a3a3', weight: 1 } });
+            var toponimi = L.geoJSON(data[2]);
+            var jalan = L.geoJSON(data[1], {
+                style: { color: '#a3a3a3', weight: 1 },
+                style: styleJalan, // Menggunakan fungsi styleJalan yang benar
+                onEachFeature: function (feature, layer) {
+                    // Menambahkan popup untuk nama unsur jalan
+                    var props = feature.properties;
+                    layer.bindPopup("<h4>" + props.NAMA_UNSUR + "</h4>");
+                    layer.bindPopup("<h4>" + (props.NAMA_UNSUR || "Jalan") + "</h4>");
+                }
+            });
+            var toponimi = L.geoJSON(data[2], {
+                onEachFeature: function (feature, layer) {
+                    // Menambahkan popup untuk nama toponimi
+                    var props = feature.properties;
+                    layer.bindPopup("<h4>" + props.TOPONIMI + "</h4>");
+                }
+            });
+            var sungai = L.geoJSON(data[3], { style: { color: '#00BFFF', weight: 2 } });
+
+            // Menambahkan layer ke peta secara default
+            batasKecamatan.addTo(map);
+            jalan.addTo(map);
+            sungai.addTo(map);
+            toponimi.addTo(map);
+
+            // 8. Menambahkan Kontrol Layer
+            var baseMaps = {
+                "OpenStreetMap": osm,
+                "Citra Satelit": esriWorldImagery
+            };
+
+            var overlayMaps = {
+                "Batas Kecamatan": batasKecamatan,
+                "Jalan": jalan,
+                "Sungai": sungai,
+                "Toponimi": toponimi
+            };
+
+            L.control.layers(baseMaps, overlayMaps).addTo(map);
+
+        }).catch(function (error) {
+            console.error("Gagal memuat satu atau lebih file GeoJSON: ", error);
+            alert("Gagal memuat data peta. Periksa konsol untuk detail error.");
+        });
+         // 9. Menambahkan Kontrol Legenda
+        var legend = L.control({position: 'bottomright'});
+
+        legend.onAdd = function (map) {
+            var div = L.DomUtil.create('div', 'info legend legend-penduduk'),
+                grades = [0, 8000, 10000, 12000, 15000, 18000],
+                labels = [];
+
+            div.innerHTML += '<h4>Jumlah Penduduk</h4>';
+            // loop through our density intervals and generate a label with a colored square for each interval
+            for (var i = 0; i < grades.length; i++) {
+                div.innerHTML +=
+                    '<i style="background:' + getColor(grades[i] + 1) + '"></i> ' +
+                    grades[i] + (grades[i + 1] ? '&ndash;' + grades[i + 1] + '<br>' : '+');
+            }
+            return div;
+        };
+
+        legend.addTo(map);
+        // 10. Menambahkan Kontrol Legenda Jalan
+        var legendJalan = L.control({position: 'bottomleft'});
+
+        legendJalan.onAdd = function(map) {
+            var div = L.DomUtil.create('div', 'info legend legend-jalan');
+            var jenisJalan = ['Jalan Kabupaten', 'Jalan Propinsi', 'Jalan Lain'];
+            
+            div.innerHTML += '<h4>Jaringan Jalan</h4>';
+
+            for (var i = 0; i < jenisJalan.length; i++) {
+                div.innerHTML +=
+                    '<i style="background:' + getWarnaJalan(jenisJalan[i]) + '; border: 1px solid #555;"></i> ' +
+                    jenisJalan[i] + '<br>';
+            }
+
+            return div;
+        };
+
+        legendJalan.addTo(map);
+    </script>
+
+</body>
+</html>
